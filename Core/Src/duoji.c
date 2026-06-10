@@ -12,7 +12,7 @@ extern UART_HandleTypeDef huart1;
 #define SERVO_POSITION_STEPS      4096
 #define SERVO_GOAL_POSITION_MAX   30719L
 #define SERVO_START_POSITION_BASE 10000L
-#define SERVO_OPENING_OFFSET_STEPS 435L
+#define SERVO_OPENING_OFFSET_STEPS 275L
 #define SERVO_START_POSITION      (SERVO_START_POSITION_BASE + SERVO_OPENING_OFFSET_STEPS)
 #define LIFT_SERVO_BALANCE_POSITION 1261L
 #define TASK3_ZERO_POSITION       3078L
@@ -129,7 +129,8 @@ static void send_servo_reset_state_frame(uint8_t id)
 
 static void send_servo_position_frame(uint8_t id, int32_t position)
 {
-    uint16_t encoded_position = encode_goal_position(position);
+   uint16_t encoded_position = encode_goal_position(position);
+    uint16_t move_speed = ((id == 1U) || (id == 3U)) ? 470U : 1700U;
     uint8_t frame[13];
     uint8_t idx = 0;
     uint8_t checksum = 0;
@@ -152,9 +153,10 @@ static void send_servo_position_frame(uint8_t id, int32_t position)
     frame[idx++] = (encoded_position >> 8) & 0xFF;
     frame[idx++] = 0x00;
     frame[idx++] = 0x00;
-    frame[idx++] = 0xA4;
-    frame[idx++] = 0x06;
-    checksum += 0x2A + (encoded_position & 0xFF) + ((encoded_position >> 8) & 0xFF) + 0x00 + 0x00 + 0xA4 + 0x06;
+    frame[idx++] = (uint8_t)(move_speed & 0xFF);
+    frame[idx++] = (uint8_t)((move_speed >> 8) & 0xFF);
+    checksum += 0x2A + (encoded_position & 0xFF) + ((encoded_position >> 8) & 0xFF) + 0x00 + 0x00
+        + (move_speed & 0xFF) + ((move_speed >> 8) & 0xFF);
 
     frame[idx++] = (uint8_t)(~checksum);
 
@@ -586,7 +588,53 @@ void task3(int angle)
 
     set_servo_raw_position(3, target_position);
 }
+void task_guanjun_up()
+{
+    task2(0);
+    task3(0);
+}
+void task_guanjun_1()
+{
+    task3(14); //舵机向上为正，向下为负
+    HAL_Delay(1);
+    task2(-12); //舵机向上为负，向下为正5
+}
+void task_guanjun_2()
+{
+    task3(2); //舵机向上为正，向下为负
+    HAL_Delay(1);
+    task2(-18); //舵机向上为负，向下为正5
+}
+void task_yajun_1()
+{
+    task3(3); //舵机向上为负，向下为正5
+    HAL_Delay(10);
+    task2(-24); //舵机向上为正，向下为负
 
+}
+void task_yajun_2()
+{
+    task3(-14); //舵机向上为负，向下为正5
+    HAL_Delay(1000);
+    task2(-29); //舵机向上为正，向下为负
+
+}
+void task_balance()
+{
+    task2(-48); //舵机向上为正，向下为负
+     HAL_Delay(10);
+     task3(-27); //舵机向上为正，向下为负
+}
+void duoji_ts_2()
+{
+    task2(-47); //舵机向上为负，向下为正
+	task3(-26); //舵机向上为正，向下为负
+}
+void duoji_ts_1()
+{
+   task2(-44); //舵机向上为负，向下为正
+task3(-23); //舵机向上为正，向下为负
+}
 //	//��ʼ֮ǰ
 //	task3(95);
 //	task2(0); 

@@ -35,5 +35,12 @@ void task1_2_finish(void);
 void task1_2(void);
 void task2(int angles);
 void task3(int angle);
-
+void task_guanjun_up();
+void task_guanjun_1();
+void task_guanjun_2();
+void task_yajun_1();
+void task_yajun_2();
+void task_balance();
+void duoji_ts_2();
+void duoji_ts_1();
 #endif

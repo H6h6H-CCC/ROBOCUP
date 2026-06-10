@@ -33,6 +33,7 @@
 #include "gray.H"
 #include "string.h"
 #include "math.h"
+#include "stdio.h"
 #include "state.h"
 #include "duoji.h"
 #include "shijue.h"
@@ -66,6 +67,7 @@ uint8_t b;
 KinematicsParam_t MyChassisParam; // 底盘运动学参数
 extern uint8_t g_motionActive;
 extern uint8_t stat;
+extern uint8_t qr111;
 uint8_t rxBuffer1[256];
 uint8_t rxBuffer2[10];
 uint8_t txBuffer2[10];
@@ -74,6 +76,7 @@ uint8_t QRPacke[2];
 uint8_t QRPacke1[2];
 uint8_t Coulor[5];
 uint8_t place[7] = {'0', '0', '0', '0', '0', '0', '\0'};
+uint8_t debugTxBuffer[20];
 volatile uint8_t vision_place_valid = 0U;
 uint8_t distancestate=0;
 uint8_t accValid = 0;
@@ -122,7 +125,11 @@ static uint8_t is_ascii_digit(uint8_t value)
     return (value >= (uint8_t)'0') && (value <= (uint8_t)'9');
 }
 
-uint8_t get_vision_xy(uint16_t *vision_x, uint16_t *vision_y, uint16_t max_x, uint16_t max_y)
+static uint16_t s_filtered_vision_x = 0U;
+static uint16_t s_filtered_vision_y = 0U;
+static uint8_t s_filtered_vision_valid = 0U;
+
+static uint8_t get_vision_xy_raw(uint16_t *vision_x, uint16_t *vision_y, uint16_t max_x, uint16_t max_y)
 {
     uint8_t place_snapshot[6];
     uint8_t valid = 0U;
@@ -159,6 +166,31 @@ uint8_t get_vision_xy(uint16_t *vision_x, uint16_t *vision_y, uint16_t max_x, ui
         return 0U;
     }
 
+    return 1U;
+}
+
+uint8_t get_vision_xy(uint16_t *vision_x, uint16_t *vision_y, uint16_t max_x, uint16_t max_y)
+{
+    uint16_t raw_x = 0U;
+    uint16_t raw_y = 0U;
+    uint8_t valid = get_vision_xy_raw(&raw_x, &raw_y, max_x, max_y);
+
+    if (valid == 0U) {
+        return 0U;
+    }
+
+    if (s_filtered_vision_valid == 0U) {
+        s_filtered_vision_x = raw_x;
+        s_filtered_vision_y = raw_y;
+        s_filtered_vision_valid = 1U;
+    } else {
+        const float alpha = 0.25f;
+        s_filtered_vision_x = (uint16_t)((1.0f - alpha) * s_filtered_vision_x + alpha * raw_x + 0.5f);
+        s_filtered_vision_y = (uint16_t)((1.0f - alpha) * s_filtered_vision_y + alpha * raw_y + 0.5f);
+    }
+
+    *vision_x = s_filtered_vision_x;
+    *vision_y = s_filtered_vision_y;
     return 1U;
 }
 
@@ -296,6 +328,7 @@ static uint8_t Vision_XY_PID_Control(uint16_t vision_x,
         add_vector_by_angle(angle_when_y_high, fabsf(output_y), &vector_x, &vector_y);
     }
 
+    float error_magnitude = sqrtf((error_x * error_x) + (error_y * error_y));
     float speed = sqrtf((vector_x * vector_x) + (vector_y * vector_y));
     if (speed <= 0.0f) {
         if (motor_running != 0U) {
@@ -308,9 +341,21 @@ static uint8_t Vision_XY_PID_Control(uint16_t vision_x,
             angle_deg += 360.0f;
         }
 
-        speed = clamp_float(speed, min_speed_mps, max_speed_mps);
-        Move_TranslateContinuous(angle_deg, speed);
-        motor_running = 1U;
+        const float slow_zone_px = 30.0f;
+        if (error_magnitude < slow_zone_px) {
+            speed = min_speed_mps + (max_speed_mps - min_speed_mps) * (error_magnitude / slow_zone_px);
+        } else {
+            speed = clamp_float(speed, min_speed_mps, max_speed_mps);
+        }
+
+        speed = clamp_float(speed, 0.0f, max_speed_mps);
+        if (speed > 0.0f) {
+            Move_TranslateContinuous(angle_deg, speed);
+            motor_running = 1U;
+        } else {
+            Move_StopAll();
+            motor_running = 0U;
+        }
     }
 
     if ((abs_error_x <= (float)deadband_x_px) && (abs_error_y <= (float)deadband_y_px)) {
@@ -420,6 +465,7 @@ uint8_t Vision_XY_PID_Then_Forward_Backward(uint16_t vision_x,
         }
 
         uint32_t duration_ms = (uint32_t)((backward_distance_m / move_speed_mps) * 1000.0f + 0.5f);
+        HAL_Delay(100);
         Move_StartTranslateForTime(backward_angle_deg, move_speed_mps, duration_ms);
         s_vision_fb_phase = 3U;
         return 0U;
@@ -470,26 +516,21 @@ void HAL_UARTEx_RxEventCallback(UART_HandleTypeDef *huart, uint16_t Size)
 		{	 
 			a = rxBuffer2[1];
           b = rxBuffer2[2];
-          if (QRPacke1[0]==0 && QRPacke1[1]==0) 
+          if (qr111 == 0)
           {
-            QRPacke1[0]=a; QRPacke1[1]=b;          // 第一条
-          } 
-          else if (QRPacke1[0]==a && QRPacke1[1]==b) 
-          {
-            // 重复，忽略
+            QRPacke1[0]=a; QRPacke1[1]=b;          // GetTask1SequenceHexArray()之前收到的二维码
           } 
           else 
           {
-            QRPacke[0]=a; QRPacke[1]=b;            // 第二条/最新不同条
+            QRPacke[0]=a; QRPacke[1]=b;            // GetTask1SequenceHexArray()之后收到的二维码
           }
 		}
-		else if(rxBuffer2[0] == 0xAB && rxBuffer2[6] == 0x55)
+		else if(rxBuffer2[0] == 0xAB && rxBuffer2[2] >= 0x55 && rxBuffer2[2] <= 0x59)
 		{
-			Coulor[0]=rxBuffer2[5];
-			Coulor[1]=rxBuffer2[4];
-			Coulor[2]=rxBuffer2[3];
-			Coulor[3]=rxBuffer2[2];
-			Coulor[4]=rxBuffer2[1];
+			Coulor[rxBuffer2[2] - 0x55] = rxBuffer2[1];
+			snprintf((char *)debugTxBuffer, sizeof(debugTxBuffer), "C:%c%c%c%c%c\r\n",
+			         Coulor[0], Coulor[1], Coulor[2], Coulor[3], Coulor[4]);
+			HAL_UART_Transmit(&huart3, debugTxBuffer, strlen((char *)debugTxBuffer), 10);
 		}
 		else if(rxBuffer2[0] == 0xAD && rxBuffer2[7] == 0x55)
 		{
@@ -500,6 +541,9 @@ void HAL_UARTEx_RxEventCallback(UART_HandleTypeDef *huart, uint16_t Size)
 			place[4]=rxBuffer2[5];
 			place[5]=rxBuffer2[6];
             vision_place_valid = 1U;
+			snprintf((char *)debugTxBuffer, sizeof(debugTxBuffer), "P:%c%c%c,%c%c%c\r\n",
+			         place[0], place[1], place[2], place[3], place[4], place[5]);
+			HAL_UART_Transmit(&huart3, debugTxBuffer, strlen((char *)debugTxBuffer), 10);
 		}
         HAL_UARTEx_ReceiveToIdle_DMA(&huart2, rxBuffer2, sizeof(rxBuffer2));    
 		__HAL_DMA_DISABLE_IT(&hdma_usart2_rx, DMA_IT_HT);
@@ -566,7 +610,7 @@ int main(void)
     // 传感器初始化配置
 	//HAL_TIM_Base_Start_IT(&htim8);
     //JY61P_InitConfig();
-    HAL_Delay(1000);  // 等待100ms
+    HAL_Delay(500);  // 等待100ms
   /* USER CODE END 2 */
 
   /* Infinite loop */
@@ -575,7 +619,6 @@ int main(void)
 	//Gray_Trace_GPIO_Init(); 
 	Move_Init();
   //Gray_Trace_GPIO_Init(); //确保GPIO已初始化
-	uint8_t s=0;
 	//JY61P_CalibrateAccel();
 //Move_StartTranslateForTime(0,0.1, 1000);
 //Move_CircleForTime(0.8,0.13,0,10000);
@@ -599,20 +642,29 @@ int main(void)
 
 stat=1;
 	//开始之前
-	task3(95);
-	task2(0); 
+	// task3(95);
+	// task2(0); 
 	// HAL_Delay(3000);
 	//开始之后
-  task2(-47); //舵机向上为负，向下为正
-	task3(-27); //舵机向上为正，向下为负
+//   task2(-44); //舵机向上为负，向下为正
+//	task3(-23); //舵机向上为正，向下为负
+  duoji_ts_2();
+//   task_guanjun_1();
+//  HAL_Delay(5000);
+//   task_guanjun_2();
   if (boot_requires_servo_rehome()) {
     servo_set_start_position(2);
   } else {
     servo_sync_start_position(2);
   }
   task1_1_step1();
+
+
+// task_guanjun_up();
   //Move_StartTranslateForTime(225,0.3, 1000);
-  Vision_XY_PID_Then_Forward_Backward_Reset();
+//   Vision_XY_PID_Then_Forward_Backward_Reset();
+//CHANge(0);
+CHANge(2);
   while (1)
   {
     //   uint16_t vision_x = 0U;
@@ -620,22 +672,23 @@ stat=1;
     //   uint8_t vision_valid = get_vision_xy(&vision_x, &vision_y, 1280U, 960U);
 
     //   Vision_XY_PID_Then_Forward_Backward(vision_x, vision_y, vision_valid,
-    //                                       620U, 1280U,
+    //                                       614U, 1280U,
     //                                       480U, 960U,
-    //                                       7U, 7U,
-    //                                       0.00040f, 0.00000f, 0.00010f,
-    //                                       0.00040f, 0.00000f, 0.00010f,
+    //                                       3U, 3U,
+    //                                       0.00025f, 0.00000f, 0.00012f,
+    //                                       0.00025f, 0.00000f, 0.00012f,
     //                                       0.03f, 0.14f,
     //                                       400.0f, 400.0f,
-    //                                       15U,
+    //                                       5U,
     //                                       90.0f, 270.0f,
     //                                       0.0f, 180.0f,
     //                                       200U,
-    //                                       0.11f, 0.11f,
+    //                                       0.1115f, 0.15f,
     //                                       0.20f,
     //                                       0.0f, 180.0f);
     State();
-      HAL_Delay(5);
+   HAL_Delay(5);
+
     // task1_2_finish();
     //   int QR=2;
 	// 	switch(QR)
