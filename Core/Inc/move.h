@@ -49,6 +49,12 @@ void Move_RotateAngle(float angle_deg, uint8_t direction, uint16_t rpm, uint8_t 
 // 闭环PID控制整车朝向（阻塞式）
 void Move_RotateToYaw_PID(float target_yaw_deg, float kp, float ki, float kd, uint16_t max_rpm, uint8_t acc, uint32_t timeout_ms);
 
+// 以上电记录的yaw为初始位置，顺时针闭环旋转到相对初始位置90度（阻塞式）
+void Move_RotateCW90_FromInitialYaw(void);
+
+// 以上电记录的yaw为初始位置，顺时针闭环旋转到指定角度（阻塞式）
+void Move_RotateCW_FromInitialYaw(float angle_deg);
+
 // 设置单个电机的脉冲数（直接控制）
 // motor_id: 电机ID（1=右后, 2=左后, 3=左前, 4=右前）
 // direction: 方向（0=CW, 1=CCW）

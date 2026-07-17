@@ -9,6 +9,7 @@ static KinematicsParam_t g_kinematics;
 
 // 机器人初始化标志
 static bool g_robot_initialized = false;
+static float s_initial_yaw_deg = 0.0f;  // 上电初始化时记录的yaw基准
 
 // 电机地址定义
 #define MOTOR_RF 4  // 右前电机
@@ -54,6 +55,7 @@ void Move_Init(void)
                  WHEEL_BASE_LX,
                  WHEEL_BASE_LY,
                  LAYOUT_SCALE);
+    s_initial_yaw_deg = sensorData.yaw;  // 记录上电/初始化时的yaw位置
 }
 
 void Move_EnableMotors(bool enable)
@@ -245,6 +247,7 @@ static float NormalizeAngleDeg(float angle_deg)
 
 void Move_RotateToYaw_PID(float target_yaw_deg, float kp, float ki, float kd, uint16_t max_rpm, uint8_t acc, uint32_t timeout_ms)
 {
+    JY61P_RxStart();
     float yaw_zero = sensorData.yaw;
 
     uint32_t start = HAL_GetTick();
@@ -265,6 +268,7 @@ void Move_RotateToYaw_PID(float target_yaw_deg, float kp, float ki, float kd, ui
         if (fabsf(error) <= tol_deg)
         {
             Move_StopAll();
+            JY61P_RxStop();
             break;
         }
 
@@ -299,11 +303,76 @@ void Move_RotateToYaw_PID(float target_yaw_deg, float kp, float ki, float kd, ui
         if (timeout_ms > 0 && (now - start) >= timeout_ms)
         {
             Move_StopAll();
+            JY61P_RxStop();
             break;
         }
 
         HAL_Delay(10);
     }
+    JY61P_RxStop();
+}
+
+void Move_RotateCW_FromInitialYaw(float angle_deg)
+{
+    if (angle_deg <= 0.0f) return;
+
+    JY61P_RxStart();
+    uint32_t start = HAL_GetTick();
+    uint32_t last = start;
+    float last_error = 0.0f;
+    float integral = 0.0f;
+    const float target_yaw_deg = -angle_deg;  // 顺时针方向为负角度
+    const float tol_deg = 0.8f;
+
+    while (1)
+    {
+        uint32_t now = HAL_GetTick();
+        float dt = (now - last) / 1000.0f;
+        if (dt <= 0.0f) dt = 0.001f;
+
+        float current_yaw = NormalizeAngleDeg(sensorData.yaw - s_initial_yaw_deg);
+        float error = NormalizeAngleDeg(target_yaw_deg - current_yaw);
+        if (fabsf(error) <= tol_deg)
+        {
+            Move_StopAll();
+            JY61P_RxStop();
+            break;
+        }
+
+        integral += error * dt;
+        float derivative = (error - last_error) / dt;
+        float output = 2.0f * error + 0.0f * integral + 1.0f * derivative;
+
+        float rpm_f = fabsf(output);
+        if (rpm_f > 45.0f) rpm_f = 45.0f;
+        uint16_t rpm = (uint16_t)rpm_f;
+        uint8_t dir = (output >= 0.0f) ? 1 : 0;
+
+        MMCL_count = 0;
+        Emm_V5_MMCL_Vel_Control(MOTOR_LB, dir, rpm, 50U, true);
+        Emm_V5_MMCL_Vel_Control(MOTOR_RB, dir, rpm, 50U, true);
+        Emm_V5_MMCL_Vel_Control(MOTOR_LF, dir, rpm, 50U, true);
+        Emm_V5_MMCL_Vel_Control(MOTOR_RF, dir, rpm, 50U, true);
+        Emm_V5_Multi_Motor_Cmd_UART5(0);
+
+        last_error = error;
+        last = now;
+
+        if ((now - start) >= 5000U)
+        {
+            Move_StopAll();
+            JY61P_RxStop();
+            break;
+        }
+
+        HAL_Delay(10);
+    }
+    JY61P_RxStop();
+}
+
+void Move_RotateCW90_FromInitialYaw(void)
+{
+    Move_RotateCW_FromInitialYaw(90.0f);
 }
 // 运动类型枚举
 typedef enum {

@@ -108,19 +108,85 @@ static void State_RunTask1VisionPoint(void)
 	{
 		vision_valid = get_vision_xy(&vision_x, &vision_y, 1280U, 960U);
 		if(Vision_XY_PID_Then_Forward_Backward(vision_x, vision_y, vision_valid,
-											   614U, 1280U,
-											   480U, 960U,
-											   7U, 7U,
-											   0.00025f, 0.00000f, 0.00014f,
-											   0.00025f, 0.00000f, 0.00014f,
-											   0.03f, 0.14f,
+											   611U, 1280U,
+											   468U, 960U,
+											   2U, 2U,
+											   0.0006f, 0.00000f, 0.0000f,
+											   0.0006f, 0.00000f, 0.0000f,
+											   0.007f, 0.14f,
 											   400.0f, 400.0f,
 											   15U,
 											   90.0f, 270.0f,
 											   0.0f, 180.0f,
-											   200U,
-											   0.1115f, 0.108f,
-											   0.20f,
+											   50U,
+											   0.055f, 0.108f,
+											   0.15f,
+											   0.0f, 180.0f))
+		{
+			break;
+		}
+		HAL_Delay(5);
+	}
+
+
+}
+
+static void State_RunTask1VisionPoint_C(void)
+{
+	uint16_t vision_x = 0U;
+	uint16_t vision_y = 0U;
+	uint8_t vision_valid = 0U;
+
+	Vision_XY_PID_Then_Forward_Backward_Reset();
+	while(1)
+	{
+		vision_valid = get_vision_xy(&vision_x, &vision_y, 1280U, 960U);
+		if(Vision_XY_PID_Then_Forward_Backward(vision_x, vision_y, vision_valid,
+											   613U, 1280U,
+											   470U, 960U,
+											   2U, 2U,
+											   0.0006f, 0.00000f, 0.0000f,
+											   0.0006f, 0.00000f, 0.0000f,
+											   0.007f, 0.14f,
+											   400.0f, 400.0f,
+											   15U,
+											   90.0f, 270.0f,
+											   0.0f, 180.0f,
+											   50U,
+											   0.068f, 0.110f,
+											   0.15f,
+											   0.0f, 180.0f))
+		{
+			break;
+		}
+		HAL_Delay(5);
+	}
+}
+
+static void State_RunTask2VisionPoint_3(void)
+{
+	uint16_t vision_x = 0U;
+	uint16_t vision_y = 0U;
+	uint8_t vision_valid = 0U;
+
+	Vision_XY_PID_Then_Forward_Backward_Reset();
+	while(1)
+	{
+		vision_valid = get_vision_xy(&vision_x, &vision_y, 1280U, 960U);
+		if(Vision_XY_PID_Then_Forward_Backward(vision_x, vision_y, vision_valid,
+											   613U, 1280U,
+											   470U, 960U,
+											   2U, 2U,
+											   0.0006f, 0.00000f, 0.0000f,
+											   0.0006f, 0.00000f, 0.0000f,
+											   0.007f, 0.14f,
+											   400.0f, 400.0f,
+											   15U,
+											   90.0f, 270.0f,
+											   0.0f, 180.0f,
+											   50U,
+											   0.068f, 0.110f,
+											   0.15f,
 											   0.0f, 180.0f))
 		{
 			break;
@@ -320,7 +386,7 @@ static uint8_t Vision_XY_PID_Control_2(uint16_t vision_x,
             angle_deg += 360.0f;
         }
 
-        const float slow_zone_px = 30.0f;
+        const float slow_zone_px = 0.0f;
         if (error_magnitude < slow_zone_px) {
             speed = min_speed_mps + (max_speed_mps - min_speed_mps) * (error_magnitude / slow_zone_px);
         } else {
@@ -454,7 +520,7 @@ uint8_t Vision_XY_PID_Then_Forward_Backward_222(uint16_t vision_x,
 		{
 			task_guanjun_2();
 		}
-		HAL_Delay(100);
+		HAL_Delay(500);
 		Move_StartTranslateForTime(backward_angle_deg, move_speed_mps, duration_ms);
         s_vision_fb_phase_2 = 3U;
         return 0U;
@@ -471,8 +537,8 @@ uint8_t Vision_XY_PID_Then_Forward_Backward_222(uint16_t vision_x,
 
     return 1U;
 }
-
-static void State_RunTask1VisionPoint_222(void)
+//任务二放第一个物�?
+static void State_RunTask1VisionPoint_111(void)
 {
 
 	Vision_XY_PID_Then_Forward_Backward_222_Reset();
@@ -484,16 +550,16 @@ static void State_RunTask1VisionPoint_222(void)
 											   600U, 1280U,
 											   480U, 960U,
 											   7U, 7U,
-											   0.00025f, 0.00000f, 0.00014f,
-											   0.00025f, 0.00000f, 0.00014f,
-											   0.03f, 0.14f,
+											   0.00055f, 0.00000f, 0.000f,
+											   0.00055f, 0.00000f, 0.000f,
+											   0.008f, 0.14f,
 											   400.0f, 400.0f,
 											   15U,
 											   90.0f, 270.0f,
 											   0.0f, 180.0f,
 											   200U,
-											   0.126f, 0.128f,
-											   0.20f,
+											   0.0745f, 0.158f,
+											   0.15f,
 											   0.0f, 180.0f))
 		{
 			break;
@@ -502,6 +568,36 @@ static void State_RunTask1VisionPoint_222(void)
 	}
 
 
+}
+//任务二放第二个物�?
+static void State_RunTask1VisionPoint_222(void)
+{
+
+	Vision_XY_PID_Then_Forward_Backward_222_Reset();
+
+	while(1)
+	{
+		vision_valid = get_vision_xy(&vision_x, &vision_y, 1280U, 960U);
+		if(Vision_XY_PID_Then_Forward_Backward_222(vision_x, vision_y, vision_valid,
+											   600U, 1280U,
+											   460U, 960U,
+											   7U, 7U,
+											   0.00055f, 0.00000f, 0.000f,
+											   0.00055f, 0.00000f, 0.000f,
+											   0.008f, 0.14f,
+											   400.0f, 400.0f,
+											   15U,
+											   90.0f, 270.0f,
+											   0.0f, 180.0f,
+											   300U,
+											   0.07f, 0.158f,
+											   0.10f,
+											   0.0f, 180.0f))
+		{
+			break;
+		}
+		HAL_Delay(5);
+	}
 }
 uint8_t qr111 = 0;
 void State(void)
@@ -540,11 +636,11 @@ void State(void)
 									while(1)
 									{
 										timnow=HAL_GetTick();
-										if((timnow-timstart)>=7200)
+										if((timnow-timstart)>=7300)
 										{
 											goto EXIT_CASE1; 
 										}
-										else if((timnow-timstart)>=6800)
+										else if((timnow-timstart)>=7200)
 										{
 											if(duo5)
 											{
@@ -560,7 +656,7 @@ void State(void)
 												duo4=0;
 											}
 										}
-										else if((timnow-timstart)>=4200)
+										else if((timnow-timstart)>=4500)
 										{
 											if(duo3)
 											{
@@ -568,7 +664,7 @@ void State(void)
 												duo3=0;
 											}
 										}
-										else if((timnow-timstart)>=2600)
+										else if((timnow-timstart)>=2800)
 										{
 											if(duo2)
 											{
@@ -635,36 +731,39 @@ void State(void)
 			
 			
 			
-			State_RunTimedTranslate(288.0f, 0.35f, 1650U);
+			State_RunTimedTranslate(288.0f, 0.35f, 1300U);
 			//set_servo_angle_direction(2U, 72.0f, 1U);
 			output_ball_alternating(ball_1[1]);
 			HAL_Delay(500);
 			State_RunTask1VisionPoint();
-			
+			Move_RotateCW_FromInitialYaw(135.0f); // �Գ�ʼYawΪ��㣬ת��˳ʱ��135��
+			HAL_Delay(100);
+
 			// State_RunTask1VisionPoint1();
-			State_RunTimedTranslate(270.0f, 0.35f, 700U);
-			State_RunTimedTranslate(18.0f, 0.4f, 3120U);
+			State_RunTimedTranslate(270.0f, 0.35f, 1100U);
+			State_RunTimedTranslate(15.0f, 0.4f, 2750U);
 			//set_servo_angle_direction(2U, 72.0f, 1U);
 			output_ball_alternating(ball_1[2]);
 			HAL_Delay(500);
-			State_RunTask1VisionPoint();
+			State_RunTask1VisionPoint_C();
 
 			
 			
-			State_RunTimedTranslate(245.0f, 0.4f, 1100U);
+			State_RunTimedTranslate(260.0f, 0.4f, 900U);
 			//set_servo_angle_direction(2U, 72.0f, 1U);
 			output_ball_alternating(ball_1[3]);
 			HAL_Delay(500);
 			State_RunTask1VisionPoint();
 			
-			State_RunTimedTranslate(270.0f, 0.35f, 1400U);
+			State_RunTimedTranslate(270.0f, 0.35f, 1200U);
 			HAL_Delay(20);
-			State_RunTimedTranslate(0.0f, 0.4f, 1650U);
+			State_RunTimedTranslate(7.0f, 0.4f, 1600U);
 			//set_servo_angle_direction(2U, 72.0f, 1U);
 			output_ball_alternating(ball_1[4]);
 			HAL_Delay(500);
 			State_RunTask1VisionPoint();
-
+			Move_RotateCW_FromInitialYaw(135.0f); // �Գ�ʼYawΪ��㣬ת��˳ʱ��135��
+			HAL_Delay(100);
 			GetTask1SequenceHexArray();
 			stat=5;
 			break;
@@ -672,8 +771,7 @@ void State(void)
 			break;
 		case 5:
 		//aaa1:
-			Move_StartTranslateForTime(270,0.4,2300);
-
+			Move_StartTranslateForTime(275,0.4,1870);
 			while(1)
 			{
 				Move_Update();
@@ -681,6 +779,10 @@ void State(void)
 				{
 					//aaa1:
 					HAL_Delay(500);
+					Task2_Start();
+Move_StopAll();
+HAL_Delay(500);
+					//HAL_Delay(500);
 					timstart=HAL_GetTick();
 					uint8_t case5_turn1 = 1U;
 					uint8_t case5_turn2 = 1U;
@@ -688,7 +790,7 @@ void State(void)
 					while(1)
 					{
 						timnow=HAL_GetTick();
-						if((timnow-timstart)>=4800)
+						if((timnow-timstart)>=4600)
 						{
 							goto EXIT_CASE6; 
 						}
@@ -700,7 +802,7 @@ void State(void)
 								case5_turn3=0;
 							}
 						}
-						else if((timnow-timstart)>=3100)
+						else if((timnow-timstart)>=3300)
 						{
 							if(case5_turn2)
 							{
@@ -708,7 +810,7 @@ void State(void)
 								case5_turn2=0;
 							}
 						}
-						else if((timnow-timstart)>=1850)
+						else if((timnow-timstart)>=1900)
 						{
 							if(case5_turn1)
 							{
@@ -727,13 +829,14 @@ void State(void)
 		case 6:
 			EXIT_CASE6: 
 			//HAL_Delay(500);
-			Move_RotateAngle(91,0,50,50);
+			Move_RotateCW_FromInitialYaw(92.0f);  // ���ϵ��ʼyaw�ջ�˳ʱ��ת��90��
+			// Move_RotateAngle(91,0,50,50);
 			HAL_Delay(500);
 			Move_StopAll();
 			//aaa1:
 			//task_yajun_1();
 			HAL_Delay(500);
-			Move_StartTranslateForTime(97,0.49,2850);				
+			Move_StartTranslateForTime(111,0.49,2800);				
 			while(1)
 			{
 				Move_Update();
@@ -742,6 +845,8 @@ void State(void)
 					//aaa1:
 					task_yajun_1();
 					HAL_Delay(500);
+					Move_RotateCW_FromInitialYaw(90.0f); 
+					HAL_Delay(200);
 					Move_StopAll();
 					vision_x = 0U;
 					vision_y = 0U;
@@ -815,12 +920,12 @@ void State(void)
 					GetTask1SequenceHexArray();//注释
 
 					BuildBall2OrderFromQr();
-					task_yajun_1();
+					//task_yajun_1();
 					output_ball_alternating_second(ball_2[0]);
 					//task_yajun();//抬升转盘
-					State_RunTask1VisionPoint_222();//放第一个物块
+					State_RunTask1VisionPoint_111();//放第一个物�?
 					
-					Move_StartTranslateForTime(90,0.29,1500);
+					Move_StartTranslateForTime(90,0.29,1300);
 
 					while(1)
 					{
@@ -829,11 +934,13 @@ void State(void)
 						{
 							task_guanjun_1();
 							output_ball_alternating_second(ball_2[1]);
+							Move_RotateCW_FromInitialYaw(90.0f); 
+					HAL_Delay(200);
 							//task_guanjun();//抬升转盘
-							task_guanjun_1();
+							//task_guanjun_1();
 							State_RunTask1VisionPoint_222();//放第二个物块
-							Move_StartTranslateForTime(90,0.29,950);
-							task_balance();//放平转盘
+							Move_StartTranslateForTime(90,0.29,620);
+							duoji_ts_2();//放平转盘
 							while(1)
 							{
 								Move_Update();
@@ -841,7 +948,7 @@ void State(void)
 								{
 									output_ball_alternating_second(ball_2[2]);
 									
-									State_RunTask1VisionPoint();//放第三个物块
+									State_RunTask2VisionPoint_3();//放第三个物块
 									HAL_Delay(1000);
 					 				goto EXIT_CASE7; 
 									
@@ -860,7 +967,9 @@ void State(void)
 			break;
 		case 7:
 		EXIT_CASE7:
-			Move_StartTranslateForTime(178,0.5,4100); 
+			Move_RotateCW_FromInitialYaw(90.0f); // �Գ�ʼYawΪ��㣬ת��˳ʱ��90��
+			HAL_Delay(100);
+			Move_StartTranslateForTime(190.5,0.5,3750); 
 			while(1)
 			{
 				Move_Update();

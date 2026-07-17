@@ -1,6 +1,7 @@
 #include "main.h"
 #include "usart.h"
 #include "duoji.h"
+#include "tim.h"
 #include "stm32f4xx_hal.h"
 #include <stdio.h>
 #include <string.h>
@@ -16,6 +17,16 @@ extern UART_HandleTypeDef huart1;
 #define SERVO_START_POSITION      (SERVO_START_POSITION_BASE + SERVO_OPENING_OFFSET_STEPS)
 #define LIFT_SERVO_BALANCE_POSITION 1261L
 #define TASK3_ZERO_POSITION       3078L
+
+#define PWM_SERVO_CENTER_PULSE_US  1500.0f
+#define PWM_SERVO_MIN_PULSE_US      500.0f
+#define PWM_SERVO_MAX_PULSE_US     2500.0f
+#define PWM_SERVO_MIN_ANGLE_DEG     -90.0f
+#define PWM_SERVO_MAX_ANGLE_DEG      90.0f
+#define PWM_SERVO_PULSE_US_PER_DEG (1000.0f / 90.0f)
+
+/* Change to -1.0f if increasing the pulse makes the arm move downward. */
+#define PWM_SERVO_LIFT_DIRECTION      1.0f
 
 #define NUM_OPENINGS      5
 #define FULL_ROTATION     360
@@ -37,6 +48,67 @@ static RotationDirection g_second_next_output_direction = CLOCKWISE;
 static uint8_t g_second_output_start_ccw_compensation_pending = 0U;
 
 uint8_t success_msg[] = {0xFF, 0xFF, 0x02, 0x05};
+
+HAL_StatusTypeDef TIM4_CH1_Servo_Init(void)
+{
+    return HAL_TIM_PWM_Start(&htim4, TIM_CHANNEL_1);
+}
+
+void TIM4_CH1_Servo_SetAngle(float angle_deg)
+{
+    float pulse_us;
+
+    if (angle_deg > PWM_SERVO_MAX_ANGLE_DEG) {
+        angle_deg = PWM_SERVO_MAX_ANGLE_DEG;
+    } else if (angle_deg < PWM_SERVO_MIN_ANGLE_DEG) {
+        angle_deg = PWM_SERVO_MIN_ANGLE_DEG;
+    }
+
+    pulse_us = PWM_SERVO_CENTER_PULSE_US
+             + (PWM_SERVO_LIFT_DIRECTION * angle_deg * PWM_SERVO_PULSE_US_PER_DEG);
+
+    if (pulse_us > PWM_SERVO_MAX_PULSE_US) {
+        pulse_us = PWM_SERVO_MAX_PULSE_US;
+    } else if (pulse_us < PWM_SERVO_MIN_PULSE_US) {
+        pulse_us = PWM_SERVO_MIN_PULSE_US;
+    }
+
+    __HAL_TIM_SET_COMPARE(&htim4, TIM_CHANNEL_1, (uint32_t)(pulse_us + 0.5f));
+}
+
+/* Speed range accepted by TIM4_CH1_Servo_SetSpeed():
+ * 0 = stop, +100 = full speed one way, -100 = full speed the other way.
+ * The larger the magnitude, the faster it spins. */
+#define PWM_SERVO_SPEED_MAX          100
+
+void TIM4_CH1_Servo_SetPulse(uint16_t pulse_us)
+{
+    if (pulse_us > (uint16_t)PWM_SERVO_MAX_PULSE_US) {
+        pulse_us = (uint16_t)PWM_SERVO_MAX_PULSE_US;   /* 2500 */
+    } else if (pulse_us < (uint16_t)PWM_SERVO_MIN_PULSE_US) {
+        pulse_us = (uint16_t)PWM_SERVO_MIN_PULSE_US;   /* 500 */
+    }
+
+    __HAL_TIM_SET_COMPARE(&htim4, TIM_CHANNEL_1, pulse_us);
+}
+
+void TIM4_CH1_Servo_SetSpeed(int16_t speed)
+{
+    float pulse_us;
+
+    if (speed > PWM_SERVO_SPEED_MAX) {
+        speed = PWM_SERVO_SPEED_MAX;
+    } else if (speed < -PWM_SERVO_SPEED_MAX) {
+        speed = -PWM_SERVO_SPEED_MAX;
+    }
+
+    /* speed 0 -> 1500 (stop); |speed| grows -> pulse moves toward 500/2500 -> faster */
+    pulse_us = PWM_SERVO_CENTER_PULSE_US
+             + ((float)speed * (PWM_SERVO_MAX_PULSE_US - PWM_SERVO_CENTER_PULSE_US)
+                / (float)PWM_SERVO_SPEED_MAX);
+
+    __HAL_TIM_SET_COMPARE(&htim4, TIM_CHANNEL_1, (uint32_t)(pulse_us + 0.5f));
+}
 
 float normalize_angle(float angle)
 {
@@ -130,7 +202,7 @@ static void send_servo_reset_state_frame(uint8_t id)
 static void send_servo_position_frame(uint8_t id, int32_t position)
 {
    uint16_t encoded_position = encode_goal_position(position);
-    uint16_t move_speed = ((id == 1U) || (id == 3U)) ? 470U : 1700U;
+    uint16_t move_speed = ((id == 1U) || (id == 3U)) ? 640U : 1700U;
     uint8_t frame[13];
     uint8_t idx = 0;
     uint8_t checksum = 0;
@@ -595,40 +667,57 @@ void task_guanjun_up()
 }
 void task_guanjun_1()
 {
-    task3(14); //舵机向上为正，向下为负
-    HAL_Delay(1);
-    task2(-12); //舵机向上为负，向下为正5
+    __HAL_TIM_SET_COMPARE(&htim4, TIM_CHANNEL_1, 1560); 
+    HAL_Delay(20);
+    __HAL_TIM_SET_COMPARE(&htim4, TIM_CHANNEL_1, 1585);
+    HAL_Delay(20); 
+    __HAL_TIM_SET_COMPARE(&htim4, TIM_CHANNEL_1, 1600); 
+    HAL_Delay(20);
+    __HAL_TIM_SET_COMPARE(&htim4, TIM_CHANNEL_1, 1625);
+    HAL_Delay(20); 
+    __HAL_TIM_SET_COMPARE(&htim4, TIM_CHANNEL_1, 1650); 
+    HAL_Delay(100);
+    task2(-15); //舵机向上为负，向下为正5
 }
 void task_guanjun_2()
 {
-    task3(2); //舵机向上为正，向下为负
-    HAL_Delay(1);
-    task2(-18); //舵机向上为负，向下为正5
+  __HAL_TIM_SET_COMPARE(&htim4, TIM_CHANNEL_1, 1553); 
+    HAL_Delay(100);
+    task2(-22); //舵机向上为负，向下为正5
 }
 void task_yajun_1()
 {
-    task3(3); //舵机向上为负，向下为正5
-    HAL_Delay(10);
-    task2(-24); //舵机向上为正，向下为负
-
+    //task3(3); //舵机向上为负，向下为正5
+    __HAL_TIM_SET_COMPARE(&htim4, TIM_CHANNEL_1, 1470); 
+    HAL_Delay(20);
+    __HAL_TIM_SET_COMPARE(&htim4, TIM_CHANNEL_1, 1500);
+    HAL_Delay(20);
+    __HAL_TIM_SET_COMPARE(&htim4, TIM_CHANNEL_1, 1520); 
+    HAL_Delay(20);
+    __HAL_TIM_SET_COMPARE(&htim4, TIM_CHANNEL_1, 1540);
+    HAL_Delay(20);  
+    __HAL_TIM_SET_COMPARE(&htim4, TIM_CHANNEL_1, 1570); 
+     HAL_Delay(100);
+     task2(-25);//舵机向上为正，向下为负
 }
 void task_yajun_2()
 {
-    task3(-14); //舵机向上为负，向下为正5
-    HAL_Delay(1000);
-    task2(-29); //舵机向上为正，向下为负
+    __HAL_TIM_SET_COMPARE(&htim4, TIM_CHANNEL_1, 1480); 
+    HAL_Delay(100);
+    task2(-31); //舵机向上为正，向下为负
 
 }
 void task_balance()
 {
-    task2(-48); //舵机向上为正，向下为负
-     HAL_Delay(10);
-     task3(-27); //舵机向上为正，向下为负
+  __HAL_TIM_SET_COMPARE(&htim4, TIM_CHANNEL_1, 1380); 
+  HAL_Delay(100);
+	task2(-46); //舵机向上为正，向下为负
 }
 void duoji_ts_2()
 {
-    task2(-47); //舵机向上为负，向下为正
-	task3(-26); //舵机向上为正，向下为负
+  __HAL_TIM_SET_COMPARE(&htim4, TIM_CHANNEL_1, 1385); 
+  HAL_Delay(100);
+	task2(-47); //舵机向上为正，向下为负
 }
 void duoji_ts_1()
 {

@@ -106,4 +106,21 @@ void XUNji(void)
 		HAL_Delay(8);
 	  }
 }
-
+extern uint8_t g_motionActive;
+void Task2_Start(void)
+{
+  float gray = Gray_Trace_Get_Dir();
+    while(gray<0||gray==0){
+      gray = Gray_Trace_Get_Dir();
+      if(gray > 0) break;
+      Move_StartTranslateForTime(275,0.1,50);
+      while(1)
+			{
+				Move_Update();
+				if(g_motionActive)
+				{
+          break;
+        }
+    }
+  }
+}

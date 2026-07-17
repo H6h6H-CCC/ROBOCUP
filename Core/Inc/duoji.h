@@ -3,6 +3,10 @@
 
 #include "main.h"
 
+HAL_StatusTypeDef TIM4_CH1_Servo_Init(void);
+void TIM4_CH1_Servo_SetAngle(float angle_deg);
+void TIM4_CH1_Servo_SetPulse(uint16_t pulse_us);
+void TIM4_CH1_Servo_SetSpeed(int16_t speed);
 void set_servo_angle_direction(uint8_t id, float relative_angle, uint8_t direction);
 void set_servo_absolute_angle(uint8_t id, float absolute_angle);
 void servo_set_current_angle(uint8_t id, float angle);

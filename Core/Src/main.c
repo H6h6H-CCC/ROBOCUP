@@ -64,7 +64,7 @@ uint8_t count2;
 
 uint8_t a;
 uint8_t b;
-KinematicsParam_t MyChassisParam; // 底盘运动学参数
+KinematicsParam_t MyChassisParam; // 底盘运动学参�?
 extern uint8_t g_motionActive;
 extern uint8_t stat;
 extern uint8_t qr111;
@@ -81,6 +81,7 @@ volatile uint8_t vision_place_valid = 0U;
 uint8_t distancestate=0;
 uint8_t accValid = 0;
 char displayBuffer[20];
+volatile uint8_t jy61p_rx_enabled = 0U;
 typedef enum {
     MOTOR_IDLE,
     MOTOR_ENABLING,
@@ -341,7 +342,7 @@ static uint8_t Vision_XY_PID_Control(uint16_t vision_x,
             angle_deg += 360.0f;
         }
 
-        const float slow_zone_px = 30.0f;
+        const float slow_zone_px = 0.0f;
         if (error_magnitude < slow_zone_px) {
             speed = min_speed_mps + (max_speed_mps - min_speed_mps) * (error_magnitude / slow_zone_px);
         } else {
@@ -460,7 +461,7 @@ uint8_t Vision_XY_PID_Then_Forward_Backward(uint16_t vision_x,
     }
 
     if (s_vision_fb_phase == 2U) {
-        if ((HAL_GetTick() - s_vision_fb_wait_start_tick) < 100U) {
+        if ((HAL_GetTick() - s_vision_fb_wait_start_tick) < 500U) {
             return 0U;
         }
 
@@ -483,18 +484,42 @@ uint8_t Vision_XY_PID_Then_Forward_Backward(uint16_t vision_x,
     return 1U;
 }
 
+void JY61P_RxStart(void)
+{
+    jy61p_rx_enabled = 1U;
+    angleValid = 0U;
+    __HAL_UART_CLEAR_IDLEFLAG(&huart3);
+    HAL_NVIC_ClearPendingIRQ(USART3_IRQn);
+    HAL_NVIC_ClearPendingIRQ(DMA1_Stream1_IRQn);
+    HAL_NVIC_EnableIRQ(DMA1_Stream1_IRQn);
+    HAL_NVIC_EnableIRQ(USART3_IRQn);
+    HAL_UARTEx_ReceiveToIdle_DMA(&huart3, rxBuffer3, sizeof(rxBuffer3));
+    __HAL_DMA_DISABLE_IT(&hdma_usart3_rx, DMA_IT_HT);
+}
+
+void JY61P_RxStop(void)
+{
+    jy61p_rx_enabled = 0U;
+    HAL_UART_DMAStop(&huart3);
+    __HAL_UART_DISABLE_IT(&huart3, UART_IT_IDLE | UART_IT_RXNE | UART_IT_PE | UART_IT_ERR);
+    HAL_NVIC_DisableIRQ(USART3_IRQn);
+    HAL_NVIC_DisableIRQ(DMA1_Stream1_IRQn);
+    HAL_NVIC_ClearPendingIRQ(USART3_IRQn);
+    HAL_NVIC_ClearPendingIRQ(DMA1_Stream1_IRQn);
+}
 void HAL_UARTEx_RxEventCallback(UART_HandleTypeDef *huart, uint16_t Size)
 {
     if(huart == &huart3)
     {
-		accValid=1;
-        
-        for(int i = 0; i < Size; i++)
+        if (jy61p_rx_enabled != 0U)
         {
-           ProcessReceivedData(rxBuffer3[i]);
+            for(int i = 0; i < Size; i++)
+            {
+               ProcessReceivedData(rxBuffer3[i]);
+            }
+            HAL_UARTEx_ReceiveToIdle_DMA(&huart3, rxBuffer3, sizeof(rxBuffer3));
+            __HAL_DMA_DISABLE_IT(&hdma_usart3_rx, DMA_IT_HT);
         }
-          
-        HAL_UARTEx_ReceiveToIdle_DMA(&huart3, rxBuffer3, sizeof(rxBuffer3));    
     }
 	if(huart==&huart5)
 	{
@@ -590,8 +615,15 @@ int main(void)
   MX_USART1_UART_Init();
   MX_USART2_UART_Init();
   MX_USART3_UART_Init();
+  HAL_NVIC_DisableIRQ(USART3_IRQn);
+  HAL_NVIC_DisableIRQ(DMA1_Stream1_IRQn);
+  //TIM4_CH1_Servo_Init();
   MX_TIM3_Init();
   /* USER CODE BEGIN 2 */
+    if (TIM4_CH1_Servo_Init() != HAL_OK)
+    {
+      Error_Handler();
+    }
     // 启动UART DMA接收
     HAL_UARTEx_ReceiveToIdle_DMA(&huart1,rxBuffer1,sizeof(rxBuffer1));
 	__HAL_DMA_DISABLE_IT(&hdma_usart1_rx,DMA_IT_HT);
@@ -605,19 +637,24 @@ int main(void)
 	HAL_UARTEx_ReceiveToIdle_DMA(&huart2,rxBuffer2,sizeof(rxBuffer2));
 	__HAL_DMA_DISABLE_IT(&hdma_usart2_rx,DMA_IT_HT);
 	
-	HAL_UARTEx_ReceiveToIdle_DMA(&huart3,rxBuffer3,sizeof(rxBuffer3));
-	__HAL_DMA_DISABLE_IT(&hdma_usart3_rx,DMA_IT_HT);
+	// USART3�����ǽ��հ��迪��
     // 传感器初始化配置
 	//HAL_TIM_Base_Start_IT(&htim8);
-    //JY61P_InitConfig();
-    HAL_Delay(500);  // 等待100ms
+    JY61P_RxStart();
+    JY61P_InitConfig();
+    uint32_t gyro_wait_start = HAL_GetTick();  // �ȴ������ǽǶȰ������ڼ�¼��ʼyaw
+    while ((angleValid == 0U) && ((HAL_GetTick() - gyro_wait_start) < 2000U))
+    {
+      HAL_Delay(10);
+    }
+    Move_Init();  // �����ǽǶ���Ч���¼��ʼyaw
+    JY61P_RxStop();
   /* USER CODE END 2 */
 
   /* Infinite loop */
   /* USER CODE BEGIN WHILE */
 	OLED_Init();
 	//Gray_Trace_GPIO_Init(); 
-	Move_Init();
   //Gray_Trace_GPIO_Init(); //确保GPIO已初始化
 	//JY61P_CalibrateAccel();
 //Move_StartTranslateForTime(0,0.1, 1000);
@@ -641,13 +678,14 @@ int main(void)
 //Emm_V5_Multi_Motor_Cmd_UART4(0); HAL_Delay(1);
 
 stat=1;
-	//开始之前
+	//开始之�?
 	// task3(95);
 	// task2(0); 
 	// HAL_Delay(3000);
-	//开始之后
-//   task2(-44); //舵机向上为负，向下为正
-//	task3(-23); //舵机向上为正，向下为负
+	//开始之�?
+//   task2(-44); //舵机向上为负，向下为�?
+//	task3(-23); //舵机向上为正，向下为�?
+  HAL_TIM_PWM_Start(&htim4, TIM_CHANNEL_1);
   duoji_ts_2();
 //   task_guanjun_1();
 //  HAL_Delay(5000);
@@ -658,36 +696,47 @@ stat=1;
     servo_sync_start_position(2);
   }
   task1_1_step1();
-
-
+  //duoji_ts_2();
+// __HAL_TIM_SET_COMPARE(&htim4, TIM_CHANNEL_1, 1400); // 新占空比30%
+// task_yajun_1();
+// HAL_Delay(3320);
+// task_yajun_2();
+// HAL_Delay(3320);
+// task_guanjun_1();
+// HAL_Delay(3000);
+// task_guanjun_2();
 // task_guanjun_up();
   //Move_StartTranslateForTime(225,0.3, 1000);
 //   Vision_XY_PID_Then_Forward_Backward_Reset();
 //CHANge(0);
-CHANge(2);
+CHANge(1);
+//task_yajun_1();
+
   while (1)
   {
+    			
     //   uint16_t vision_x = 0U;
     //   uint16_t vision_y = 0U;
     //   uint8_t vision_valid = get_vision_xy(&vision_x, &vision_y, 1280U, 960U);
 
     //   Vision_XY_PID_Then_Forward_Backward(vision_x, vision_y, vision_valid,
-    //                                       614U, 1280U,
-    //                                       480U, 960U,
-    //                                       3U, 3U,
-    //                                       0.00025f, 0.00000f, 0.00012f,
-    //                                       0.00025f, 0.00000f, 0.00012f,
-    //                                       0.03f, 0.14f,
-    //                                       400.0f, 400.0f,
-    //                                       5U,
-    //                                       90.0f, 270.0f,
-    //                                       0.0f, 180.0f,
-    //                                       200U,
-    //                                       0.1115f, 0.15f,
-    //                                       0.20f,
-    //                                       0.0f, 180.0f);
+	// 										   610U, 1280U,
+	// 										   470U, 960U,
+	// 										   2U, 2U,
+	// 										   0.0006f, 0.00000f, 0.0000f,
+	// 										   0.0006f, 0.00000f, 0.0000f,
+	// 										   0.007f, 0.14f,
+	// 										   400.0f, 400.0f,
+	// 										   15U,
+	// 										   90.0f, 270.0f,
+	// 										   0.0f, 180.0f,
+	// 										   50U,
+	// 										   0.053f, 0.108f,
+	// 										   0.15f,
+	// 										   0.0f, 180.0f);
     State();
    HAL_Delay(5);
+   //task_guanjun_1();
 
     // task1_2_finish();
     //   int QR=2;
